@@ -1,0 +1,121 @@
+{
+  "model_name": "logistic_regression",
+  "model_version": "v1.0.0",
+  "trained_at": "2027-01-01T11:18:53.685951+00:00",
+  "is_synthetic": true,
+  "dataset_path": "synthetic_tasks_v1.csv",
+  "n_train_samples": 2000,
+  "n_test_samples": 500,
+  "positive_rate": 0.4896,
+  "numeric_features": [
+    "due_date_duration_days",
+    "days_until_due",
+    "project_progress",
+    "assignee_active_tasks",
+    "assignee_high_priority_tasks",
+    "assignee_overdue_tasks",
+    "assignee_historical_completion_rate",
+    "assignee_previous_delay_rate"
+  ],
+  "categorical_features": [
+    "priority",
+    "type",
+    "status"
+  ],
+  "selected_metrics": {
+    "accuracy": 0.74,
+    "precision": 0.7309,
+    "recall": 0.7429,
+    "f1_score": 0.7368,
+    "roc_auc": 0.8255,
+    "confusion_matrix": {
+      "labels": [
+        "On Time (0)",
+        "Delayed (1)"
+      ],
+      "matrix": [
+        [
+          188,
+          67
+        ],
+        [
+          63,
+          182
+        ]
+      ]
+    }
+  },
+  "cv_roc_auc_mean": 0.7902,
+  "model_comparison": {
+    "logistic_regression": {
+      "cv_roc_auc_mean": 0.7902,
+      "cv_roc_auc_std": 0.0125,
+      "cv_f1_mean": 0.7061,
+      "test_metrics": {
+        "accuracy": 0.74,
+        "precision": 0.7309,
+        "recall": 0.7429,
+        "f1_score": 0.7368,
+        "roc_auc": 0.8255,
+        "confusion_matrix": {
+          "labels": [
+            "On Time (0)",
+            "Delayed (1)"
+          ],
+          "matrix": [
+            [
+              188,
+              67
+            ],
+            [
+              63,
+              182
+            ]
+          ]
+        }
+      }
+    },
+    "random_forest": {
+      "cv_roc_auc_mean": 0.7764,
+      "cv_roc_auc_std": 0.0099,
+      "cv_f1_mean": 0.6942,
+      "test_metrics": {
+        "accuracy": 0.728,
+        "precision": 0.7171,
+        "recall": 0.7347,
+        "f1_score": 0.7258,
+        "roc_auc": 0.8121,
+        "confusion_matrix": {
+          "labels": [
+            "On Time (0)",
+            "Delayed (1)"
+          ],
+          "matrix": [
+            [
+              184,
+              71
+            ],
+            [
+              65,
+              180
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "feature_importances": {
+    "status": 0.3188,
+    "priority": 0.1357,
+    "type": 0.1111,
+    "assignee_high_priority_tasks": 0.0923,
+    "assignee_overdue_tasks": 0.0867,
+    "assignee_previous_delay_rate": 0.057,
+    "days_until_due": 0.0544,
+    "assignee_active_tasks": 0.0492,
+    "assignee_historical_completion_rate": 0.0482,
+    "project_progress": 0.0409,
+    "due_date_duration_days": 0.0056
+  },
+  "disclaimer": "Trained on synthetically generated data for initial development. Predictions indicate relative risk patterns and must not be treated as validated real-world delay probabilities until retrained on sufficient historical project data."
+}

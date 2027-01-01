@@ -18,6 +18,14 @@ app.use(cors());
 app.use(clerkMiddleware());
 
 app.get('/', (req, res) => res.send('Server is live!'));
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'nexora-backend',
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
 
 app.use('/api/inngest', serve({ client: inngest, functions }));
 

@@ -1,0 +1,9 @@
+{
+  "dataset_name": "synthetic_tasks_v1",
+  "is_synthetic": true,
+  "generated_at": "2027-01-01T11:18:42.208259+00:00",
+  "n_samples": 2500,
+  "positive_rate": 0.4896,
+  "seed": 42,
+  "note": "Synthetically generated dataset for initial development and pipeline validation. Replace with exported historical PostgreSQL task records once sufficient completed tasks accumulate."
+}

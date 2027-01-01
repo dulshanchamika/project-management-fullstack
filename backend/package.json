@@ -7,7 +7,9 @@
   "scripts": {
     "start": "prisma generate && node server.js",
     "server": "nodemon server.js",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "check": "node --input-type=module -e \"import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []); const files = walk('.'); for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' }); console.log('Syntax OK (' + files.length + ' files)');\"",
+    "test": "node --test tests/*.test.js"
   },
   "keywords": [],
   "author": "Dulshan Chamika <dulshanchamika2@gmail.com>",

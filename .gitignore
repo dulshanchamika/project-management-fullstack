@@ -1,4 +1,24 @@
-node_modules
+# Dependencies
+node_modules/
+
+# Environment files (keep .env.example committed)
 .env
-dist
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+coverage/
+
+# Python / ML
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Logs & OS
+*.log
 .DS_Store
+Thumbs.db

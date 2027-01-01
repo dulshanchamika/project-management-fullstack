@@ -1,5 +1,6 @@
 services:
   ai-service:
+    image: ${AI_SERVICE_IMAGE:-ghcr.io/dulshanchamika/nexora-ai-service:latest}
     build:
       context: ./ai-service
       dockerfile: Dockerfile
@@ -20,6 +21,7 @@ services:
       start_period: 20s
 
   backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/dulshanchamika/nexora-backend:latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -37,7 +39,7 @@ services:
     ports:
       - "127.0.0.1:5000:5000"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
