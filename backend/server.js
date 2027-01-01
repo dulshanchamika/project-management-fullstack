@@ -9,6 +9,7 @@ import projectRouter from './routes/projectRoutes.js';
 import taskRouter from './routes/taskRoutes.js';
 import commentRouter from './routes/commentRoutes.js';
 import aiRouter from './routes/aiRoutes.js';
+import notificationRouter from './routes/notificationRoutes.js';
 import { protect } from './middlewares/authMiddleware.js';
 
 const app = express();
@@ -35,6 +36,7 @@ app.use('/api/projects', protect, projectRouter);
 app.use('/api/tasks', protect, taskRouter);
 app.use('/api/comments', protect, commentRouter);
 app.use('/api/ai', protect, aiRouter);
+app.use('/api/notifications', protect, notificationRouter);
 
 const PORT = process.env.PORT || 5000;
 

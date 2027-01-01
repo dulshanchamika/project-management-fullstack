@@ -1,5 +1,29 @@
 import prisma from '../configs/prisma.js';
 
+const findMentionedMembers = (content, projectMembers, authorId) => {
+  const lower = (content || '').toLowerCase();
+  if (!lower.includes('@')) return [];
+
+  const mentioned = new Map();
+  for (const m of projectMembers) {
+    const u = m.user;
+    if (!u || u.id === authorId) continue;
+
+    const fullName = (u.name || '').trim().toLowerCase();
+    const firstName = fullName.split(/\s+/)[0];
+    const email = (u.email || '').trim().toLowerCase();
+
+    const matchesFull = fullName && lower.includes(`@${fullName}`);
+    const matchesFirst = firstName && new RegExp(`@${firstName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower);
+    const matchesEmail = email && lower.includes(`@${email}`);
+
+    if (matchesFull || matchesFirst || matchesEmail) {
+      mentioned.set(u.id, u);
+    }
+  }
+  return [...mentioned.values()];
+};
+
 // Add comment
 export const addComment = async (req, res) => {
   try {
@@ -33,6 +57,37 @@ export const addComment = async (req, res) => {
       include: { user: true },
     });
 
+    try {
+      await prisma.taskActivity.create({
+        data: {
+          taskId,
+          userId,
+          action: 'COMMENTED',
+          message: 'added a comment',
+        },
+      });
+    } catch (err) {
+      console.warn('Failed to record comment activity:', err.message);
+    }
+
+    const mentionedUsers = findMentionedMembers(content, project.members, userId);
+    if (mentionedUsers.length > 0) {
+      try {
+        await prisma.notification.createMany({
+          data: mentionedUsers.map((u) => ({
+            userId: u.id,
+            actorId: userId,
+            taskId: task.id,
+            projectId: project.id,
+            type: 'MENTION',
+            message: `mentioned you in "${task.title}"`,
+          })),
+        });
+      } catch (err) {
+        console.warn('Failed to create mention notifications:', err.message);
+      }
+    }
+
     res.json({ comment });
   } catch (error) {
     console.log(error);
@@ -47,6 +102,7 @@ export const getTaskComments = async (req, res) => {
     const comments = await prisma.comment.findMany({
       where: { taskId },
       include: { user: true },
+      orderBy: { createdAt: 'asc' },
     });
 
     res.json({ comments });

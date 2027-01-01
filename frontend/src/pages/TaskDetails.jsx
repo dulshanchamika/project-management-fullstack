@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { useDispatch, useSelector } from "react-redux";
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarIcon, MessageCircle, PenIcon, PencilIcon, SparklesIcon, Trash2Icon } from "lucide-react";
+import { CalendarIcon, CheckCircle2Icon, HistoryIcon, MessageCircle, PenIcon, PencilIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { useAuth, useUser } from "@clerk/clerk-react";
 import api from "../configs/api";
 import EditTaskDialog from "../components/EditTaskDialog";
@@ -23,6 +23,7 @@ const TaskDetails = () => {
     const [task, setTask] = useState(null);
     const [project, setProject] = useState(null);
     const [comments, setComments] = useState([]);
+    const [activities, setActivities] = useState([]);
     const [newComment, setNewComment] = useState("");
     const [loading, setLoading] = useState(true);
     const [isEditOpen, setIsEditOpen] = useState(false);
@@ -42,6 +43,32 @@ const TaskDetails = () => {
             toast.error(error?.response?.data?.message || error.message);
         }
     }, [taskId, getToken]);
+
+    const fetchActivities = useCallback(async () => {
+        if (!taskId) return;
+        try {
+            const token = await getToken();
+            const { data } = await api.get(`/api/tasks/${taskId}/activity`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setActivities(data.activities || []);
+        } catch {
+            // Silently ignore if activity endpoint is unavailable
+        }
+    }, [taskId, getToken]);
+
+    const renderCommentContent = (content) => {
+        const parts = String(content || "").split(/(@[a-zA-Z0-9._-]+)/g);
+        return parts.map((part, idx) =>
+            part.startsWith("@") ? (
+                <span key={idx} className="font-medium text-indigo-600 dark:text-indigo-400">
+                    {part}
+                </span>
+            ) : (
+                part
+            )
+        );
+    };
 
     const fetchTaskDetails = useCallback(() => {
         setLoading(true);
@@ -102,6 +129,7 @@ const TaskDetails = () => {
 
             setComments((prev) => [...prev, data.comment]);
             setNewComment("");
+            fetchActivities();
             toast.dismissAll();
             toast.success("Comment added.");
         } catch (error) {
@@ -140,10 +168,14 @@ const TaskDetails = () => {
     useEffect(() => {
         if (taskId && task) {
             fetchComments();
-            const interval = setInterval(() => { fetchComments(); }, 10000);
+            fetchActivities();
+            const interval = setInterval(() => {
+                fetchComments();
+                fetchActivities();
+            }, 10000);
             return () => clearInterval(interval);
         }
-    }, [taskId, task, fetchComments]);
+    }, [taskId, task, fetchComments, fetchActivities]);
 
     if (loading) return <div className="text-gray-500 dark:text-zinc-400 px-4 py-6">Loading task details...</div>;
     if (!task) return <div className="text-red-500 px-4 py-6">Task not found.</div>;
@@ -169,7 +201,7 @@ const TaskDetails = () => {
                                                 • {format(new Date(comment.createdAt), "dd MMM yyyy, HH:mm")}
                                             </span>
                                         </div>
-                                        <p className="text-sm text-gray-900 dark:text-zinc-200">{comment.content}</p>
+                                        <p className="text-sm text-gray-900 dark:text-zinc-200">{renderCommentContent(comment.content)}</p>
                                     </div>
                                 ))}
                             </div>
@@ -183,7 +215,7 @@ const TaskDetails = () => {
                         <textarea
                             value={newComment}
                             onChange={(e) => setNewComment(e.target.value)}
-                            placeholder="Write a comment..."
+                            placeholder="Write a comment... (type @name to mention a teammate)"
                             className="w-full dark:bg-zinc-800 border border-gray-300 dark:border-zinc-700 rounded-md p-2 text-sm text-gray-900 dark:text-zinc-200 resize-none focus:outline-none focus:ring-1 focus:ring-blue-600"
                             rows={3}
                         />
@@ -255,6 +287,12 @@ const TaskDetails = () => {
                             <CalendarIcon className="size-4 text-gray-500 dark:text-zinc-500" />
                             Due : {format(new Date(task.due_date), "dd MMM yyyy")}
                         </div>
+                        {task.status === "DONE" && task.completedAt && (
+                            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 sm:col-span-2">
+                                <CheckCircle2Icon className="size-4" />
+                                Completed : {format(new Date(task.completedAt), "dd MMM yyyy, HH:mm")}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -304,6 +342,40 @@ const TaskDetails = () => {
                         </div>
                     </div>
                 )}
+
+                {/* Task Activity Timeline */}
+                <div className="p-4 rounded-md bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-gray-300 dark:border-zinc-800">
+                    <p className="text-sm font-medium flex items-center gap-1.5 mb-3">
+                        <HistoryIcon className="size-4 text-zinc-500" />
+                        Activity ({activities.length})
+                    </p>
+                    {activities.length === 0 ? (
+                        <p className="text-xs text-gray-500 dark:text-zinc-500">No activity recorded yet.</p>
+                    ) : (
+                        <ul className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                            {activities.map((item) => (
+                                <li key={item.id} className="flex items-start gap-2 text-xs">
+                                    {item.user?.image ? (
+                                        <img src={item.user.image} alt="" className="size-4 rounded-full mt-0.5 shrink-0" />
+                                    ) : (
+                                        <span className="size-4 rounded-full bg-zinc-200 dark:bg-zinc-700 text-[9px] flex items-center justify-center mt-0.5 shrink-0">
+                                            {(item.user?.name || "U")[0]}
+                                        </span>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-gray-800 dark:text-zinc-200">
+                                            <span className="font-medium">{item.user?.name || "Someone"}</span>{" "}
+                                            {item.message}
+                                        </p>
+                                        <p className="text-[10px] text-gray-400 dark:text-zinc-500">
+                                            {format(new Date(item.createdAt), "dd MMM yyyy, HH:mm")}
+                                        </p>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
             </div>
 
             <EditTaskDialog isOpen={isEditOpen} setIsOpen={setIsEditOpen} task={task} project={project} />

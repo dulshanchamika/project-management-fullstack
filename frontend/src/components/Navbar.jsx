@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { SearchIcon, PanelLeft, MoonIcon, SunIcon, FolderOpenIcon, CheckSquareIcon, XIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SearchIcon, PanelLeft, MoonIcon, SunIcon, FolderOpenIcon, CheckSquareIcon, XIcon, BellIcon, CheckCheckIcon } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import { toggleTheme } from '../features/themeSlice'
-import { UserButton } from '@clerk/clerk-react'
+import { useAuth, UserButton } from '@clerk/clerk-react'
+import { formatDistanceToNow } from 'date-fns'
+import api from '../configs/api'
 
 const statusStyles = {
     PLANNING: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200',
@@ -20,12 +22,38 @@ const Navbar = ({ setIsSidebarOpen }) => {
 
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    const { getToken, isSignedIn } = useAuth();
     const { theme } = useSelector((state) => state.theme);
     const currentWorkspace = useSelector((state) => state.workspace?.currentWorkspace || null);
 
     const [query, setQuery] = useState('');
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const searchRef = useRef(null);
+
+    const [notifications, setNotifications] = useState([]);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [isNotifOpen, setIsNotifOpen] = useState(false);
+    const notifRef = useRef(null);
+
+    const fetchNotifications = useCallback(async () => {
+        if (!isSignedIn) return;
+        try {
+            const token = await getToken();
+            const { data } = await api.get('/api/notifications', {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setNotifications(data.notifications || []);
+            setUnreadCount(data.unreadCount || 0);
+        } catch {
+            // Silently ignore transient polling errors
+        }
+    }, [getToken, isSignedIn]);
+
+    useEffect(() => {
+        fetchNotifications();
+        const interval = setInterval(fetchNotifications, 30000);
+        return () => clearInterval(interval);
+    }, [fetchNotifications]);
 
     const results = useMemo(() => {
         const trimmed = query.trim().toLowerCase();
@@ -59,10 +87,14 @@ const Navbar = ({ setIsSidebarOpen }) => {
             if (searchRef.current && !searchRef.current.contains(event.target)) {
                 setIsSearchOpen(false);
             }
+            if (notifRef.current && !notifRef.current.contains(event.target)) {
+                setIsNotifOpen(false);
+            }
         };
         const handleEscape = (event) => {
             if (event.key === 'Escape') {
                 setIsSearchOpen(false);
+                setIsNotifOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -83,6 +115,40 @@ const Navbar = ({ setIsSidebarOpen }) => {
         setIsSearchOpen(false);
         setQuery('');
         navigate(`/taskDetails?projectId=${task.projectId}&taskId=${task.id}`);
+    };
+
+    const handleMarkAllRead = async () => {
+        try {
+            const token = await getToken();
+            await api.put('/api/notifications/read-all', {}, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+            setUnreadCount(0);
+        } catch {
+            // ignore
+        }
+    };
+
+    const handleOpenNotification = async (notif) => {
+        if (!notif.read) {
+            try {
+                const token = await getToken();
+                await api.put(`/api/notifications/${notif.id}/read`, {}, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                setNotifications((prev) =>
+                    prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+                );
+                setUnreadCount((prev) => Math.max(0, prev - 1));
+            } catch {
+                // ignore
+            }
+        }
+        setIsNotifOpen(false);
+        if (notif.projectId && notif.taskId) {
+            navigate(`/taskDetails?projectId=${notif.projectId}&taskId=${notif.taskId}`);
+        }
     };
 
     return (
@@ -194,6 +260,84 @@ const Navbar = ({ setIsSidebarOpen }) => {
 
                 {/* Right section */}
                 <div className="flex items-center gap-3">
+                    {/* Notifications */}
+                    <div ref={notifRef} className="relative">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIsNotifOpen((prev) => !prev);
+                                fetchNotifications();
+                            }}
+                            className="relative size-8 flex items-center justify-center bg-white dark:bg-zinc-800 shadow rounded-lg transition hover:scale-105 active:scale-95"
+                            aria-label="Notifications"
+                        >
+                            <BellIcon className="size-4 text-gray-800 dark:text-gray-200" />
+                            {unreadCount > 0 && (
+                                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-indigo-600 text-white text-[10px] font-semibold flex items-center justify-center">
+                                    {unreadCount > 9 ? '9+' : unreadCount}
+                                </span>
+                            )}
+                        </button>
+
+                        {isNotifOpen && (
+                            <div className="absolute right-0 top-full mt-2 w-80 max-w-[90vw] z-50 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-xl overflow-hidden">
+                                <div className="flex items-center justify-between px-3 py-2.5 border-b border-gray-200 dark:border-zinc-800">
+                                    <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                                        Notifications
+                                    </span>
+                                    {unreadCount > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={handleMarkAllRead}
+                                            className="flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                                        >
+                                            <CheckCheckIcon className="size-3.5" />
+                                            Mark all read
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="max-h-80 overflow-y-auto divide-y divide-gray-100 dark:divide-zinc-800">
+                                    {notifications.length === 0 ? (
+                                        <p className="px-4 py-6 text-center text-xs text-gray-500 dark:text-zinc-400">
+                                            You&apos;re all caught up!
+                                        </p>
+                                    ) : (
+                                        notifications.map((n) => (
+                                            <button
+                                                key={n.id}
+                                                type="button"
+                                                onClick={() => handleOpenNotification(n)}
+                                                className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition ${
+                                                    !n.read ? 'bg-indigo-50/50 dark:bg-indigo-950/20' : ''
+                                                }`}
+                                            >
+                                                {n.actor?.image ? (
+                                                    <img src={n.actor.image} alt="" className="size-6 rounded-full shrink-0 mt-0.5" />
+                                                ) : (
+                                                    <span className="size-6 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 text-xs font-semibold flex items-center justify-center shrink-0 mt-0.5">
+                                                        {(n.actor?.name || 'N')[0]}
+                                                    </span>
+                                                )}
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-xs text-gray-800 dark:text-zinc-200 leading-snug">
+                                                        <span className="font-semibold">{n.actor?.name || 'Someone'}</span>{' '}
+                                                        {n.message}
+                                                    </p>
+                                                    <p className="text-[10px] text-gray-400 dark:text-zinc-500 mt-0.5">
+                                                        {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
+                                                    </p>
+                                                </div>
+                                                {!n.read && (
+                                                    <span className="size-2 rounded-full bg-indigo-600 shrink-0 mt-1.5" />
+                                                )}
+                                            </button>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
                     {/* Theme Toggle */}
                     <button onClick={() => dispatch(toggleTheme())} className="size-8 flex items-center justify-center bg-white dark:bg-zinc-800 shadow rounded-lg transition hover:scale-105 active:scale-95" aria-label="Toggle theme">
                         {

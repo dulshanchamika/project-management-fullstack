@@ -107,8 +107,8 @@ export function buildDelayPredictionPayload(projects, { referenceDate = new Date
     const due = new Date(t.due_date);
     if (t.status === 'DONE') {
       s.completed += 1;
-      // Schema has no completedAt; infer completion timestamp from updatedAt
-      if (new Date(t.updatedAt) > due) {
+      const completedTimestamp = t.completedAt || t.updatedAt;
+      if (new Date(completedTimestamp) > due) {
         s.delayedCompleted += 1;
       }
     } else {
