@@ -1,4 +1,5 @@
 import prisma from '../configs/prisma.js';
+import { emitToUser, emitToWorkspace } from '../configs/socket.js';
 
 const findMentionedMembers = (content, projectMembers, authorId) => {
   const lower = (content || '').toLowerCase();
@@ -73,20 +74,32 @@ export const addComment = async (req, res) => {
     const mentionedUsers = findMentionedMembers(content, project.members, userId);
     if (mentionedUsers.length > 0) {
       try {
-        await prisma.notification.createMany({
-          data: mentionedUsers.map((u) => ({
-            userId: u.id,
-            actorId: userId,
-            taskId: task.id,
-            projectId: project.id,
-            type: 'MENTION',
-            message: `mentioned you in "${task.title}"`,
-          })),
-        });
+        for (const u of mentionedUsers) {
+          const notif = await prisma.notification.create({
+            data: {
+              userId: u.id,
+              actorId: userId,
+              taskId: task.id,
+              projectId: project.id,
+              type: 'MENTION',
+              message: `mentioned you in "${task.title}"`,
+            },
+            include: {
+              actor: { select: { id: true, name: true, image: true } },
+            },
+          });
+          emitToUser(u.id, 'notification:new', { notification: notif });
+        }
       } catch (err) {
         console.warn('Failed to create mention notifications:', err.message);
       }
     }
+
+    emitToWorkspace(project.workspaceId, 'comment:created', {
+      taskId: task.id,
+      projectId: project.id,
+      comment,
+    });
 
     res.json({ comment });
   } catch (error) {
@@ -95,10 +108,38 @@ export const addComment = async (req, res) => {
   }
 };
 
-// Get comments for task
+// Get comments for task (enforces project membership / workspace admin)
 export const getTaskComments = async (req, res) => {
   try {
+    const { userId } = await req.auth();
     const { taskId } = req.params;
+
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: {
+          include: {
+            members: true,
+            workspace: { include: { members: true } },
+          },
+        },
+      },
+    });
+
+    if (!task) {
+      return res.status(404).json({ message: 'Task not found' });
+    }
+
+    const isWorkspaceAdmin = task.project.workspace.members.some(
+      (m) => m.userId === userId && m.role === 'ADMIN'
+    );
+    const isProjectMember = task.project.members.some((m) => m.userId === userId);
+    const isTeamLead = task.project.team_lead === userId;
+
+    if (!isWorkspaceAdmin && !isProjectMember && !isTeamLead) {
+      return res.status(403).json({ message: 'You do not have access to this task' });
+    }
+
     const comments = await prisma.comment.findMany({
       where: { taskId },
       include: { user: true },

@@ -23,13 +23,13 @@ const ProjectAnalytics = ({ project, tasks }) => {
             overdue: 0,
         };
 
-        const statusMap = { TODO: 0, IN_PROGRESS: 0, DONE: 0 };
+        const statusMap = { TODO: 0, IN_PROGRESS: 0, IN_REVIEW: 0, TESTING: 0, DONE: 0 };
         const typeMap = { TASK: 0, BUG: 0, FEATURE: 0, IMPROVEMENT: 0, OTHER: 0 };
         const priorityMap = { LOW: 0, MEDIUM: 0, HIGH: 0 };
 
         tasks.forEach((t) => {
             if (t.status === "DONE") stats.completed++;
-            if (t.status === "IN_PROGRESS") stats.inProgress++;
+            if (t.status === "IN_PROGRESS" || t.status === "IN_REVIEW" || t.status === "TESTING") stats.inProgress++;
             if (t.status === "TODO") stats.todo++;
             if (new Date(t.due_date) < now && t.status !== "DONE") stats.overdue++;
 

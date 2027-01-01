@@ -1,4 +1,7 @@
 import prisma from '../configs/prisma.js';
+import { emitToWorkspace } from '../configs/socket.js';
+
+const ALLOWED_PROJECT_ROLES = ['MANAGER', 'DEVELOPER', 'TESTER', 'DESIGNER', 'MEMBER'];
 
 // Create project
 export const createProject = async (req, res) => {
@@ -15,9 +18,10 @@ export const createProject = async (req, res) => {
       team_lead,
       progress,
       priority,
+      budget,
     } = req.body;
 
-    // Check if user has admin role for workspace
+    // Check if user has admin or manager role for workspace
     const workspace = await prisma.workspace.findUnique({
       where: { id: workspaceId },
       include: { members: { include: { user: true } } },
@@ -27,7 +31,10 @@ export const createProject = async (req, res) => {
       return res.status(404).json({ message: 'Workspace not found' });
     }
 
-    if (!workspace.members.some((member) => member.userId === userId && member.role === 'ADMIN')) {
+    const canCreate = workspace.members.some(
+      (member) => member.userId === userId && (member.role === 'ADMIN' || member.role === 'MANAGER')
+    );
+    if (!canCreate) {
       return res.status(403).json({
         message: "You don't have permission to create projects in this workspace",
       });
@@ -43,6 +50,11 @@ export const createProject = async (req, res) => {
       return res.status(404).json({ message: 'Team lead not found' });
     }
 
+    const parsedBudget =
+      budget !== undefined && budget !== null && budget !== '' && Number.isFinite(Number(budget))
+        ? Number(budget)
+        : null;
+
     const project = await prisma.project.create({
       data: {
         workspaceId,
@@ -51,6 +63,7 @@ export const createProject = async (req, res) => {
         status,
         priority,
         progress: Number(progress) || 0,
+        budget: parsedBudget,
         team_lead: teamLead.id,
         start_date: start_date ? new Date(start_date) : null,
         end_date: end_date ? new Date(end_date) : null,
@@ -58,22 +71,24 @@ export const createProject = async (req, res) => {
     });
 
     // Add members to project if they are in the workspace
+    const memberIdsToAdd = new Set([teamLead.id]);
     if (team_members?.length > 0) {
-      const membersToAdd = [];
       workspace.members.forEach((member) => {
         if (team_members.includes(member.user.email)) {
-          membersToAdd.push(member.user.id);
+          memberIdsToAdd.add(member.user.id);
         }
       });
+    }
 
-      if (membersToAdd.length > 0) {
-        await prisma.projectMember.createMany({
-          data: membersToAdd.map((memberId) => ({
-            projectId: project.id,
-            userId: memberId,
-          })),
-        });
-      }
+    if (memberIdsToAdd.size > 0) {
+      await prisma.projectMember.createMany({
+        data: [...memberIdsToAdd].map((memberId) => ({
+          projectId: project.id,
+          userId: memberId,
+          role: memberId === teamLead.id ? 'MANAGER' : 'MEMBER',
+        })),
+        skipDuplicates: true,
+      });
     }
 
     const projectWithMembers = await prisma.project.findUnique({
@@ -84,11 +99,18 @@ export const createProject = async (req, res) => {
           include: {
             assignee: true,
             comments: { include: { user: true } },
+            subtasks: { orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] },
+            attachments: {
+              include: { user: { select: { id: true, name: true, image: true } } },
+              orderBy: { createdAt: 'desc' },
+            },
           },
         },
         owner: true,
       },
     });
+
+    emitToWorkspace(workspaceId, 'project:created', { project: projectWithMembers });
 
     res.json({ project: projectWithMembers, message: 'Project created successfully' });
   } catch (error) {
@@ -111,6 +133,7 @@ export const updateProject = async (req, res) => {
       end_date,
       progress,
       priority,
+      budget,
     } = req.body;
 
     // Check if user has admin role for workspace
@@ -135,19 +158,28 @@ export const updateProject = async (req, res) => {
       }
     }
 
+    const updateData = {
+      workspaceId,
+      description,
+      name,
+      status,
+      priority,
+      progress: Number(progress) || 0,
+      start_date: start_date ? new Date(start_date) : null,
+      end_date: end_date ? new Date(end_date) : null,
+    };
+
+    if (budget !== undefined) {
+      updateData.budget =
+        budget !== null && budget !== '' && Number.isFinite(Number(budget)) ? Number(budget) : null;
+    }
+
     const project = await prisma.project.update({
       where: { id },
-      data: {
-        workspaceId,
-        description,
-        name,
-        status,
-        priority,
-        progress: Number(progress) || 0,
-        start_date: start_date ? new Date(start_date) : null,
-        end_date: end_date ? new Date(end_date) : null,
-      },
+      data: updateData,
     });
+
+    emitToWorkspace(workspaceId, 'project:updated', { project });
 
     res.json({ project, message: 'Project updated successfully' });
   } catch (error) {
@@ -161,21 +193,30 @@ export const addMember = async (req, res) => {
   try {
     const { userId } = await req.auth();
     const { projectId } = req.params;
-    const { email } = req.body;
+    const { email, role } = req.body;
 
-    // Check if user is project lead
+    // Check if user is project lead or workspace admin
     const project = await prisma.project.findUnique({
       where: { id: projectId },
-      include: { members: { include: { user: true } } },
+      include: {
+        members: { include: { user: true } },
+        workspace: { include: { members: true } },
+      },
     });
 
     if (!project) {
       return res.status(404).json({ message: 'Project not found' });
     }
 
-    if (project.team_lead !== userId) {
-      return res.status(403).json({ message: 'Only project lead can add members' });
+    const isWorkspaceAdmin = project.workspace.members.some(
+      (m) => m.userId === userId && m.role === 'ADMIN'
+    );
+
+    if (project.team_lead !== userId && !isWorkspaceAdmin) {
+      return res.status(403).json({ message: 'Only project lead or workspace admin can add members' });
     }
+
+    const projectRole = role && ALLOWED_PROJECT_ROLES.includes(role) ? role : 'MEMBER';
 
     // Check if user is already a member
     const existingMember = project.members.find((member) => member.user.email === email);
@@ -192,11 +233,65 @@ export const addMember = async (req, res) => {
       data: {
         userId: user.id,
         projectId,
+        role: projectRole,
       },
       include: { user: true },
     });
 
+    emitToWorkspace(project.workspaceId, 'project:memberAdded', { projectId, member });
+
     res.json({ member, message: 'Member added successfully' });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: error.code || error.message });
+  }
+};
+
+// Update project member role
+export const updateMemberRole = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { projectId, memberId } = req.params;
+    const { role } = req.body;
+
+    if (!ALLOWED_PROJECT_ROLES.includes(role)) {
+      return res.status(400).json({ message: 'Invalid project role' });
+    }
+
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      include: {
+        members: true,
+        workspace: { include: { members: true } },
+      },
+    });
+
+    if (!project) {
+      return res.status(404).json({ message: 'Project not found' });
+    }
+
+    const isWorkspaceAdmin = project.workspace.members.some(
+      (m) => m.userId === userId && m.role === 'ADMIN'
+    );
+
+    if (project.team_lead !== userId && !isWorkspaceAdmin) {
+      return res.status(403).json({ message: 'Only project lead or workspace admin can update member roles' });
+    }
+
+    const target = project.members.find((m) => m.id === memberId);
+    if (!target) {
+      return res.status(404).json({ message: 'Project member not found' });
+    }
+
+    const member = await prisma.projectMember.update({
+      where: { id: memberId },
+      data: { role },
+      include: { user: true },
+    });
+
+    emitToWorkspace(project.workspaceId, 'project:memberUpdated', { projectId, member });
+
+    res.json({ member, message: 'Project member role updated' });
   } catch (error) {
     console.log(error);
     res.status(500).json({ message: error.code || error.message });
@@ -231,6 +326,8 @@ export const deleteProject = async (req, res) => {
     }
 
     await prisma.project.delete({ where: { id } });
+
+    emitToWorkspace(project.workspaceId, 'project:deleted', { id });
 
     res.json({ message: 'Project deleted successfully', id });
   } catch (error) {

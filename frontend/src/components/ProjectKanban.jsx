@@ -11,6 +11,8 @@ import { updateTask } from "../features/workspaceSlice";
 const COLUMNS = [
     { key: "TODO", label: "To Do", dot: "bg-zinc-400", badge: "bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200" },
     { key: "IN_PROGRESS", label: "In Progress", dot: "bg-amber-500", badge: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
+    { key: "IN_REVIEW", label: "In Review", dot: "bg-blue-500", badge: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300" },
+    { key: "TESTING", label: "Testing", dot: "bg-purple-500", badge: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300" },
     { key: "DONE", label: "Done", dot: "bg-emerald-500", badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
 ];
 
@@ -83,7 +85,7 @@ const ProjectKanban = ({ tasks }) => {
     };
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="flex gap-4 overflow-x-auto pb-3 snap-x">
             {COLUMNS.map((col) => {
                 const colTasks = tasks.filter((t) => t.status === col.key);
                 const isActive = dragOverColumn === col.key;
@@ -94,7 +96,7 @@ const ProjectKanban = ({ tasks }) => {
                         onDragOver={(e) => handleDragOver(e, col.key)}
                         onDragLeave={handleDragLeave}
                         onDrop={(e) => handleDrop(e, col.key)}
-                        className={`flex flex-col rounded-xl border p-3.5 min-h-[380px] transition-colors ${
+                        className={`flex flex-col rounded-xl border p-3.5 min-h-[380px] min-w-[260px] flex-1 snap-start transition-colors ${
                             isActive
                                 ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20"
                                 : "border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40"

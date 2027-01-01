@@ -53,10 +53,15 @@ const workspaceSlice = createSlice({
         },
         addProject: (state, action) => {
             if (!state.currentWorkspace) return;
-            state.currentWorkspace.projects.push(action.payload);
+            const exists = state.currentWorkspace.projects.some((p) => p.id === action.payload.id);
+            if (!exists) {
+                state.currentWorkspace.projects.push(action.payload);
+            }
             // find workspace by id and add project to it
             state.workspaces = state.workspaces.map((w) =>
-                w.id === state.currentWorkspace.id ? { ...w, projects: w.projects.concat(action.payload) } : w
+                w.id === state.currentWorkspace.id && !w.projects.some((p) => p.id === action.payload.id)
+                    ? { ...w, projects: w.projects.concat(action.payload) }
+                    : w
             );
         },
         updateProject: (state, action) => {
@@ -88,7 +93,7 @@ const workspaceSlice = createSlice({
         addTask: (state, action) => {
             if (!state.currentWorkspace) return;
             state.currentWorkspace.projects = state.currentWorkspace.projects.map((p) => {
-                if (p.id === action.payload.projectId) {
+                if (p.id === action.payload.projectId && !p.tasks.some((t) => t.id === action.payload.id)) {
                     p.tasks.push(action.payload);
                 }
                 return p;
@@ -98,7 +103,9 @@ const workspaceSlice = createSlice({
             state.workspaces = state.workspaces.map((w) =>
                 w.id === state.currentWorkspace.id ? {
                     ...w, projects: w.projects.map((p) =>
-                        p.id === action.payload.projectId ? { ...p, tasks: p.tasks.concat(action.payload) } : p
+                        p.id === action.payload.projectId && !p.tasks.some((t) => t.id === action.payload.id)
+                            ? { ...p, tasks: p.tasks.concat(action.payload) }
+                            : p
                     )
                 } : w
             );

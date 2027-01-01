@@ -154,6 +154,8 @@ export default function EditTaskDialog({ isOpen, setIsOpen, task, project }) {
                             >
                                 <option value="TODO">To Do</option>
                                 <option value="IN_PROGRESS">In Progress</option>
+                                <option value="IN_REVIEW">In Review</option>
+                                <option value="TESTING">Testing</option>
                                 <option value="DONE">Done</option>
                             </select>
                         </div>

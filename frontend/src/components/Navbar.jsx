@@ -5,7 +5,9 @@ import { useNavigate } from 'react-router-dom'
 import { toggleTheme } from '../features/themeSlice'
 import { useAuth, UserButton } from '@clerk/clerk-react'
 import { formatDistanceToNow } from 'date-fns'
+import toast from 'react-hot-toast'
 import api from '../configs/api'
+import { connectSocket } from '../configs/socket'
 
 const statusStyles = {
     PLANNING: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200',
@@ -15,6 +17,8 @@ const statusStyles = {
     CANCELLED: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
     TODO: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200',
     IN_PROGRESS: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+    IN_REVIEW: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+    TESTING: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
     DONE: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
 }
 
@@ -51,9 +55,36 @@ const Navbar = ({ setIsSidebarOpen }) => {
 
     useEffect(() => {
         fetchNotifications();
-        const interval = setInterval(fetchNotifications, 30000);
-        return () => clearInterval(interval);
-    }, [fetchNotifications]);
+        const interval = setInterval(fetchNotifications, 60000);
+
+        let mounted = true;
+        let activeSocket = null;
+        const onNewNotification = ({ notification }) => {
+            if (!notification) return;
+            setNotifications((prev) => [notification, ...prev.filter((n) => n.id !== notification.id)].slice(0, 30));
+            setUnreadCount((prev) => prev + 1);
+            toast(
+                `${notification.actor?.name || 'Someone'} ${notification.message}`,
+                { icon: '🔔' }
+            );
+        };
+
+        if (isSignedIn) {
+            connectSocket(getToken).then((socket) => {
+                if (!mounted || !socket) return;
+                activeSocket = socket;
+                socket.on('notification:new', onNewNotification);
+            });
+        }
+
+        return () => {
+            mounted = false;
+            clearInterval(interval);
+            if (activeSocket) {
+                activeSocket.off('notification:new', onNewNotification);
+            }
+        };
+    }, [fetchNotifications, isSignedIn, getToken]);
 
     const results = useMemo(() => {
         const trimmed = query.trim().toLowerCase();

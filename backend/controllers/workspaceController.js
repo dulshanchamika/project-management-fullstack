@@ -84,7 +84,7 @@ const syncClerkUserAndOrgs = async (userId) => {
   }
 };
 
-// Get all workspaces for user
+// Get all workspaces for user (with project-level read isolation for non-admin/manager members)
 export const getUserWorkspaces = async (req, res) => {
   try {
     const { userId } = await req.auth();
@@ -102,16 +102,43 @@ export const getUserWorkspaces = async (req, res) => {
               include: {
                 assignee: true,
                 comments: { include: { user: true } },
+                subtasks: { orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] },
+                attachments: {
+                  include: { user: { select: { id: true, name: true, image: true } } },
+                  orderBy: { createdAt: 'desc' },
+                },
+                assignees: {
+                  include: { user: { select: { id: true, name: true, email: true, image: true } } },
+                },
+                dependencies: {
+                  include: { dependsOn: { select: { id: true, title: true, status: true, due_date: true } } },
+                },
               },
             },
             members: { include: { user: true } },
+            owner: true,
           },
         },
         owner: true,
       },
     });
 
-    res.json({ workspaces });
+    // Enforce project_members read isolation:
+    // ADMIN & MANAGER see all workspace projects; MEMBER sees only projects they are assigned to or lead.
+    const scopedWorkspaces = workspaces.map((ws) => {
+      const membership = ws.members.find((m) => m.userId === userId);
+      const isPrivileged = membership?.role === 'ADMIN' || membership?.role === 'MANAGER';
+      if (isPrivileged) return ws;
+
+      return {
+        ...ws,
+        projects: ws.projects.filter(
+          (p) => p.team_lead === userId || p.members.some((pm) => pm.userId === userId)
+        ),
+      };
+    });
+
+    res.json({ workspaces: scopedWorkspaces });
   } catch (error) {
     console.log(error);
     res.status(500).json({ message: error.code || error.message });
@@ -134,7 +161,7 @@ export const addMember = async (req, res) => {
       return res.status(400).json({ message: 'Missing required parameters' });
     }
 
-    if (!['ADMIN', 'MEMBER'].includes(role)) {
+    if (!['ADMIN', 'MANAGER', 'MEMBER'].includes(role)) {
       return res.status(400).json({ message: 'Invalid role' });
     }
 
@@ -166,9 +193,53 @@ export const addMember = async (req, res) => {
         role,
         message: message || '',
       },
+      include: { user: true },
     });
 
     res.json({ member, message: 'Member added successfully' });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: error.code || error.message });
+  }
+};
+
+// Update workspace member role (ADMIN only)
+export const updateMemberRole = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { workspaceId, memberId } = req.params;
+    const { role } = req.body;
+
+    if (!['ADMIN', 'MANAGER', 'MEMBER'].includes(role)) {
+      return res.status(400).json({ message: 'Invalid role' });
+    }
+
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      include: { members: true },
+    });
+
+    if (!workspace) {
+      return res.status(404).json({ message: 'Workspace not found' });
+    }
+
+    const isAdmin = workspace.members.some((m) => m.userId === userId && m.role === 'ADMIN');
+    if (!isAdmin) {
+      return res.status(403).json({ message: 'Only workspace admins can change roles' });
+    }
+
+    const target = workspace.members.find((m) => m.id === memberId);
+    if (!target) {
+      return res.status(404).json({ message: 'Member not found' });
+    }
+
+    const member = await prisma.workspaceMember.update({
+      where: { id: memberId },
+      data: { role },
+      include: { user: true },
+    });
+
+    res.json({ member, message: 'Member role updated' });
   } catch (error) {
     console.log(error);
     res.status(500).json({ message: error.code || error.message });

@@ -1,16 +1,40 @@
 import { useEffect, useState } from "react";
 import { UsersIcon, Search, UserPlus, Shield, Activity } from "lucide-react";
 import InviteMemberDialog from "../components/InviteMemberDialog";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { useAuth, useUser } from "@clerk/clerk-react";
+import toast from "react-hot-toast";
+import api from "../configs/api";
+import { fetchWorkspaces } from "../features/workspaceSlice";
 
 const Team = () => {
 
+    const dispatch = useDispatch();
+    const { getToken } = useAuth();
+    const { user: currentUser } = useUser();
     const [tasks, setTasks] = useState([]);
     const [searchTerm, setSearchTerm] = useState("");
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [users, setUsers] = useState([]);
     const currentWorkspace = useSelector((state) => state?.workspace?.currentWorkspace || null);
     const projects = currentWorkspace?.projects || [];
+    const isAdmin = Boolean(
+        currentWorkspace?.members?.some((m) => m.userId === currentUser?.id && m.role === "ADMIN")
+    );
+
+    const handleRoleChange = async (memberId, newRole) => {
+        try {
+            await api.patch(
+                `/api/workspaces/${currentWorkspace.id}/members/${memberId}/role`,
+                { role: newRole },
+                { headers: { Authorization: `Bearer ${await getToken()}` } }
+            );
+            toast.success("Role updated");
+            dispatch(fetchWorkspaces({ getToken }));
+        } catch (error) {
+            toast.error(error?.response?.data?.message || error.message);
+        }
+    };
 
     const filteredUsers = users.filter(
         (user) =>
@@ -145,14 +169,28 @@ const Team = () => {
                                                 {user.user.email}
                                             </td>
                                             <td className="px-6 py-2.5 whitespace-nowrap">
-                                                <span
-                                                    className={`px-2 py-1 text-xs rounded-md ${user.role === "ADMIN"
-                                                            ? "bg-purple-100 dark:bg-purple-500/20 text-purple-500 dark:text-purple-400"
-                                                            : "bg-gray-200 dark:bg-zinc-700 text-gray-700 dark:text-zinc-300"
-                                                        }`}
-                                                >
-                                                    {user.role || "User"}
-                                                </span>
+                                                {isAdmin ? (
+                                                    <select
+                                                        value={user.role || "MEMBER"}
+                                                        onChange={(e) => handleRoleChange(user.id, e.target.value)}
+                                                        className="px-2 py-1 text-xs rounded-md border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-800 dark:text-zinc-200"
+                                                    >
+                                                        <option value="ADMIN">ADMIN</option>
+                                                        <option value="MANAGER">MANAGER</option>
+                                                        <option value="MEMBER">MEMBER</option>
+                                                    </select>
+                                                ) : (
+                                                    <span
+                                                        className={`px-2 py-1 text-xs rounded-md ${user.role === "ADMIN"
+                                                                ? "bg-purple-100 dark:bg-purple-500/20 text-purple-500 dark:text-purple-400"
+                                                                : user.role === "MANAGER"
+                                                                ? "bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400"
+                                                                : "bg-gray-200 dark:bg-zinc-700 text-gray-700 dark:text-zinc-300"
+                                                            }`}
+                                                    >
+                                                        {user.role || "User"}
+                                                    </span>
+                                                )}
                                             </td>
                                         </tr>
                                     ))}

@@ -10,6 +10,7 @@ const Team = lazy(() => import("./pages/Team"));
 const ProjectDetails = lazy(() => import("./pages/ProjectDetails"));
 const TaskDetails = lazy(() => import("./pages/TaskDetails"));
 const AiInsights = lazy(() => import("./pages/AiInsights"));
+const AuditLogs = lazy(() => import("./pages/AuditLogs"));
 
 const PageLoader = () => (
     <div className="flex items-center justify-center py-20 text-gray-500 dark:text-zinc-400">
@@ -68,6 +69,14 @@ const App = () => {
                         element={
                             <Suspense fallback={<PageLoader />}>
                                 <AiInsights />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="audit-logs"
+                        element={
+                            <Suspense fallback={<PageLoader />}>
+                                <AuditLogs />
                             </Suspense>
                         }
                     />

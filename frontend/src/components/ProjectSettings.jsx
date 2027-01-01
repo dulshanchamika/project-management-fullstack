@@ -137,6 +137,12 @@ export default function ProjectSettings({ project }) {
                         </div>
                     </div>
 
+                    {/* Budget (Optional) */}
+                    <div className="space-y-2">
+                        <label className={labelClasses}>Budget (optional)</label>
+                        <input type="number" min="0" step="0.01" value={formData.budget ?? ""} onChange={(e) => setFormData({ ...formData, budget: e.target.value })} placeholder="e.g. 25000" className={inputClasses} />
+                    </div>
+
                     {/* Progress */}
                     <div className="space-y-2">
                         <label className={labelClasses}>Progress: {formData.progress}%</label>
@@ -165,11 +171,37 @@ export default function ProjectSettings({ project }) {
 
                     {/* Member List */}
                     {project.members.length > 0 && (
-                        <div className="space-y-2 mt-2 max-h-32 overflow-y-auto">
+                        <div className="space-y-2 mt-2 max-h-56 overflow-y-auto">
                             {project.members.map((member, index) => (
-                                <div key={index} className="flex items-center justify-between px-3 py-2 rounded dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-300" >
-                                    <span> {member?.user?.email || "Unknown"} </span>
-                                    {project.team_lead === member.user.id && <span className="px-2 py-0.5 rounded-xs ring ring-zinc-200 dark:ring-zinc-600">Team Lead</span>}
+                                <div key={member.id || index} className="flex items-center justify-between gap-2 px-3 py-2 rounded dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-300" >
+                                    <span className="truncate"> {member?.user?.email || "Unknown"} </span>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        {project.team_lead === member.user.id && <span className="px-2 py-0.5 text-xs rounded-xs ring ring-zinc-200 dark:ring-zinc-600">Lead</span>}
+                                        <select
+                                            value={member.role || "MEMBER"}
+                                            onChange={async (e) => {
+                                                const newRole = e.target.value;
+                                                try {
+                                                    await api.patch(
+                                                        `/api/projects/${project.id}/members/${member.id}/role`,
+                                                        { role: newRole },
+                                                        { headers: { Authorization: `Bearer ${await getToken()}` } }
+                                                    );
+                                                    toast.success("Member role updated");
+                                                    dispatch(fetchWorkspaces({ getToken }));
+                                                } catch (error) {
+                                                    toast.error(error?.response?.data?.message || error.message);
+                                                }
+                                            }}
+                                            className="text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-zinc-800 dark:text-zinc-200"
+                                        >
+                                            <option value="MANAGER">Manager</option>
+                                            <option value="DEVELOPER">Developer</option>
+                                            <option value="TESTER">Tester</option>
+                                            <option value="DESIGNER">Designer</option>
+                                            <option value="MEMBER">Member</option>
+                                        </select>
+                                    </div>
                                 </div>
                             ))}
                         </div>

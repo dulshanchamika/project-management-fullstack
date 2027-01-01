@@ -4,20 +4,22 @@ import Sidebar from '../components/Sidebar'
 import { Outlet } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { loadTheme } from '../features/themeSlice'
-import { fetchWorkspaces } from '../features/workspaceSlice'
+import { fetchWorkspaces, addTask, updateTask, deleteTask, addProject, updateProject, deleteProject } from '../features/workspaceSlice'
 import { Loader2Icon } from 'lucide-react'
 import { useUser, SignIn, useAuth, CreateOrganization, useOrganizationList } from '@clerk/clerk-react'
 import BrandLogo from '../components/BrandLogo'
 import FloatingAiAssistant from '../components/FloatingAiAssistant'
+import { connectSocket, disconnectSocket } from '../configs/socket'
 
 const Layout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-    const { loading, workspaces } = useSelector((state) => state.workspace)
+    const { loading, workspaces, currentWorkspace } = useSelector((state) => state.workspace)
     const dispatch = useDispatch()
     const { user, isLoaded } = useUser()
     const { getToken } = useAuth()
     const { userMemberships, isLoaded: orgsLoaded } = useOrganizationList({ userMemberships: true })
     const fetchedForRef = useRef(null)
+    const activeWorkspaceId = currentWorkspace?.id || null
 
     const orgCount = userMemberships?.data?.length ?? 0
 
@@ -35,6 +37,51 @@ const Layout = () => {
             dispatch(fetchWorkspaces({ getToken }))
         }
     }, [user, isLoaded, orgsLoaded, orgCount, dispatch, getToken])
+
+    // Real-time Socket.IO subscription for active workspace
+    useEffect(() => {
+        if (!isLoaded || !user || !activeWorkspaceId) return
+        let mounted = true
+        let activeSocket = null
+
+        const onTaskCreated = ({ task }) => { if (task) dispatch(addTask(task)) }
+        const onTaskUpdated = ({ task }) => { if (task) dispatch(updateTask(task)) }
+        const onTaskDeleted = ({ tasksIds }) => { if (tasksIds?.length) dispatch(deleteTask(tasksIds)) }
+        const onProjectCreated = ({ project }) => { if (project) dispatch(addProject(project)) }
+        const onProjectUpdated = ({ project }) => { if (project) dispatch(updateProject(project)) }
+        const onProjectDeleted = ({ id }) => { if (id) dispatch(deleteProject(id)) }
+
+        connectSocket(getToken).then((socket) => {
+            if (!mounted || !socket) return
+            activeSocket = socket
+            socket.emit('join:workspace', activeWorkspaceId)
+            socket.on('task:created', onTaskCreated)
+            socket.on('task:updated', onTaskUpdated)
+            socket.on('task:deleted', onTaskDeleted)
+            socket.on('project:created', onProjectCreated)
+            socket.on('project:updated', onProjectUpdated)
+            socket.on('project:deleted', onProjectDeleted)
+        })
+
+        return () => {
+            mounted = false
+            if (activeSocket) {
+                activeSocket.emit('leave:workspace', activeWorkspaceId)
+                activeSocket.off('task:created', onTaskCreated)
+                activeSocket.off('task:updated', onTaskUpdated)
+                activeSocket.off('task:deleted', onTaskDeleted)
+                activeSocket.off('project:created', onProjectCreated)
+                activeSocket.off('project:updated', onProjectUpdated)
+                activeSocket.off('project:deleted', onProjectDeleted)
+            }
+        }
+    }, [isLoaded, user, activeWorkspaceId, dispatch, getToken])
+
+    useEffect(() => {
+        return () => {
+            disconnectSocket()
+        }
+    }, [])
 
     if (!isLoaded) {
         return (

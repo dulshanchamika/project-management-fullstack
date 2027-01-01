@@ -1,5 +1,6 @@
 import prisma from '../configs/prisma.js';
 import { inngest } from '../inngest/index.js';
+import { emitToUser, emitToWorkspace } from '../configs/socket.js';
 
 const logActivity = async ({ taskId, userId, action, message }) => {
   try {
@@ -14,12 +15,31 @@ const logActivity = async ({ taskId, userId, action, message }) => {
 const createNotification = async ({ userId, actorId, taskId, projectId, type, message }) => {
   if (!userId || userId === actorId) return;
   try {
-    await prisma.notification.create({
+    const notification = await prisma.notification.create({
       data: { userId, actorId, taskId, projectId, type, message },
+      include: {
+        actor: { select: { id: true, name: true, image: true } },
+      },
     });
+    emitToUser(userId, 'notification:new', { notification });
   } catch (err) {
     console.warn('Failed to create notification:', err.message);
   }
+};
+
+const TASK_INCLUDE = {
+  assignee: true,
+  subtasks: { orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] },
+  attachments: {
+    include: { user: { select: { id: true, name: true, image: true } } },
+    orderBy: { createdAt: 'desc' },
+  },
+  assignees: {
+    include: { user: { select: { id: true, name: true, email: true, image: true } } },
+  },
+  dependencies: {
+    include: { dependsOn: { select: { id: true, title: true, status: true, due_date: true } } },
+  },
 };
 
 // Create task
@@ -59,7 +79,7 @@ export const createTask = async (req, res) => {
 
     const taskWithAssignee = await prisma.task.findUnique({
       where: { id: task.id },
-      include: { assignee: true },
+      include: TASK_INCLUDE,
     });
 
     await logActivity({
@@ -79,6 +99,8 @@ export const createTask = async (req, res) => {
         message: `assigned you to "${task.title}"`,
       });
     }
+
+    emitToWorkspace(project.workspaceId, 'task:created', { task: taskWithAssignee });
 
     try {
       await inngest.send({
@@ -104,6 +126,7 @@ export const updateTask = async (req, res) => {
   try {
     const task = await prisma.task.findUnique({
       where: { id: req.params.id },
+      include: { assignees: true },
     });
 
     if (!task) {
@@ -122,9 +145,12 @@ export const updateTask = async (req, res) => {
     }
 
     const isTeamLead = project.team_lead === userId;
-    const isAssignee = task.assigneeId === userId;
+    const isAssignee =
+      task.assigneeId === userId || (task.assignees || []).some((a) => a.userId === userId);
+    const projectMember = project.members.find((m) => m.userId === userId);
+    const isTester = projectMember?.role === 'TESTER';
 
-    if (!isTeamLead && !isAssignee) {
+    if (!isTeamLead && !isAssignee && !isTester) {
       return res.status(403).json({ message: "You don't have permission to update this task" });
     }
 
@@ -169,8 +195,10 @@ export const updateTask = async (req, res) => {
     const updatedTask = await prisma.task.update({
       where: { id: req.params.id },
       data: updateData,
-      include: { assignee: true },
+      include: TASK_INCLUDE,
     });
+
+    emitToWorkspace(project.workspaceId, 'task:updated', { task: updatedTask });
 
     if (statusChanged) {
       const formatStatus = (s) => s.replace('_', ' ');
@@ -271,6 +299,181 @@ export const getTaskActivities = async (req, res) => {
   }
 };
 
+// Add co-assignee to task
+export const addTaskAssignee = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { id: taskId } = req.params;
+    const { assigneeId } = req.body;
+
+    if (!assigneeId) return res.status(400).json({ message: 'assigneeId is required' });
+
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: {
+          include: {
+            members: true,
+            workspace: { include: { members: true } },
+          },
+        },
+      },
+    });
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+
+    const isAdmin = task.project.workspace.members.some((m) => m.userId === userId && m.role === 'ADMIN');
+    if (task.project.team_lead !== userId && !isAdmin) {
+      return res.status(403).json({ message: 'Only project lead or admin can assign members' });
+    }
+
+    await prisma.taskAssignee.upsert({
+      where: { taskId_userId: { taskId, userId: assigneeId } },
+      update: {},
+      create: { taskId, userId: assigneeId },
+    });
+
+    const updatedTask = await prisma.task.findUnique({ where: { id: taskId }, include: TASK_INCLUDE });
+    await createNotification({
+      userId: assigneeId,
+      actorId: userId,
+      taskId,
+      projectId: task.projectId,
+      type: 'TASK_ASSIGNED',
+      message: `added you as a co-assignee on "${task.title}"`,
+    });
+    emitToWorkspace(task.project.workspaceId, 'task:updated', { task: updatedTask });
+
+    res.json({ task: updatedTask });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: error.code || error.message });
+  }
+};
+
+// Remove co-assignee from task
+export const removeTaskAssignee = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { id: taskId, assigneeId } = req.params;
+
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: { include: { workspace: { include: { members: true } } } },
+      },
+    });
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+
+    const isAdmin = task.project.workspace.members.some((m) => m.userId === userId && m.role === 'ADMIN');
+    if (task.project.team_lead !== userId && !isAdmin) {
+      return res.status(403).json({ message: 'Only project lead or admin can remove assignees' });
+    }
+
+    await prisma.taskAssignee.deleteMany({ where: { taskId, userId: assigneeId } });
+    const updatedTask = await prisma.task.findUnique({ where: { id: taskId }, include: TASK_INCLUDE });
+    emitToWorkspace(task.project.workspaceId, 'task:updated', { task: updatedTask });
+
+    res.json({ task: updatedTask });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: error.code || error.message });
+  }
+};
+
+// Add task dependency (taskId depends on dependsOnTaskId)
+export const addTaskDependency = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { id: taskId } = req.params;
+    const { dependsOnTaskId } = req.body;
+
+    if (!dependsOnTaskId) return res.status(400).json({ message: 'dependsOnTaskId is required' });
+    if (dependsOnTaskId === taskId) {
+      return res.status(400).json({ message: 'A task cannot depend on itself' });
+    }
+
+    const [task, target] = await Promise.all([
+      prisma.task.findUnique({
+        where: { id: taskId },
+        include: {
+          project: {
+            include: { members: true, workspace: { include: { members: true } } },
+          },
+        },
+      }),
+      prisma.task.findUnique({ where: { id: dependsOnTaskId } }),
+    ]);
+
+    if (!task || !target) return res.status(404).json({ message: 'Task not found' });
+    if (target.projectId !== task.projectId) {
+      return res.status(400).json({ message: 'Dependencies must be within the same project' });
+    }
+
+    const wsMember = task.project.workspace.members.find((m) => m.userId === userId);
+    const isAllowed =
+      wsMember?.role === 'ADMIN' ||
+      wsMember?.role === 'MANAGER' ||
+      task.project.team_lead === userId ||
+      task.project.members.some((m) => m.userId === userId);
+    if (!isAllowed) return res.status(403).json({ message: 'Forbidden' });
+
+    await prisma.taskDependency.upsert({
+      where: { taskId_dependsOnTaskId: { taskId, dependsOnTaskId } },
+      update: {},
+      create: { taskId, dependsOnTaskId },
+    });
+
+    const updatedTask = await prisma.task.findUnique({ where: { id: taskId }, include: TASK_INCLUDE });
+    await logActivity({
+      taskId,
+      userId,
+      action: 'UPDATED',
+      message: `added dependency on "${target.title}"`,
+    });
+    emitToWorkspace(task.project.workspaceId, 'task:updated', { task: updatedTask });
+
+    res.json({ task: updatedTask });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: error.code || error.message });
+  }
+};
+
+// Remove task dependency
+export const removeTaskDependency = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { id: taskId, dependsOnTaskId } = req.params;
+
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: {
+          include: { members: true, workspace: { include: { members: true } } },
+        },
+      },
+    });
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+
+    const wsMember = task.project.workspace.members.find((m) => m.userId === userId);
+    const isAllowed =
+      wsMember?.role === 'ADMIN' ||
+      wsMember?.role === 'MANAGER' ||
+      task.project.team_lead === userId ||
+      task.project.members.some((m) => m.userId === userId);
+    if (!isAllowed) return res.status(403).json({ message: 'Forbidden' });
+
+    await prisma.taskDependency.deleteMany({ where: { taskId, dependsOnTaskId } });
+    const updatedTask = await prisma.task.findUnique({ where: { id: taskId }, include: TASK_INCLUDE });
+    emitToWorkspace(task.project.workspaceId, 'task:updated', { task: updatedTask });
+
+    res.json({ task: updatedTask });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: error.code || error.message });
+  }
+};
+
 // Delete task
 export const deleteTask = async (req, res) => {
   try {
@@ -303,6 +506,8 @@ export const deleteTask = async (req, res) => {
     await prisma.task.deleteMany({
       where: { id: { in: tasksIds } },
     });
+
+    emitToWorkspace(project.workspaceId, 'task:deleted', { tasksIds, projectId: project.id });
 
     res.json({ message: 'Task deleted successfully' });
   } catch (error) {

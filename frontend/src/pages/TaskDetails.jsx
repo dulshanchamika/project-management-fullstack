@@ -8,7 +8,12 @@ import { useAuth, useUser } from "@clerk/clerk-react";
 import api from "../configs/api";
 import EditTaskDialog from "../components/EditTaskDialog";
 import AiRiskBadge from "../components/AiRiskBadge";
+import SubtasksPanel from "../components/SubtasksPanel";
+import AttachmentsPanel from "../components/AttachmentsPanel";
+import TimeTrackingPanel from "../components/TimeTrackingPanel";
+import TaskAssigneesDepsPanel from "../components/TaskAssigneesDepsPanel";
 import { deleteTask } from "../features/workspaceSlice";
+import { connectSocket } from "../configs/socket";
 
 const TaskDetails = () => {
 
@@ -169,13 +174,36 @@ const TaskDetails = () => {
         if (taskId && task) {
             fetchComments();
             fetchActivities();
+
+            let mounted = true;
+            let activeSocket = null;
+            const onCommentCreated = (payload) => {
+                if (payload?.taskId !== taskId || !payload?.comment) return;
+                setComments((prev) =>
+                    prev.some((c) => c.id === payload.comment.id)
+                        ? prev
+                        : [...prev, payload.comment]
+                );
+                fetchActivities();
+            };
+
+            connectSocket(getToken).then((socket) => {
+                if (!mounted || !socket) return;
+                activeSocket = socket;
+                socket.on("comment:created", onCommentCreated);
+            });
+
             const interval = setInterval(() => {
                 fetchComments();
                 fetchActivities();
-            }, 10000);
-            return () => clearInterval(interval);
+            }, 60000);
+            return () => {
+                mounted = false;
+                clearInterval(interval);
+                if (activeSocket) activeSocket.off("comment:created", onCommentCreated);
+            };
         }
-    }, [taskId, task, fetchComments, fetchActivities]);
+    }, [taskId, task, fetchComments, fetchActivities, getToken]);
 
     if (loading) return <div className="text-gray-500 dark:text-zinc-400 px-4 py-6">Loading task details...</div>;
     if (!task) return <div className="text-red-500 px-4 py-6">Task not found.</div>;
@@ -295,6 +323,12 @@ const TaskDetails = () => {
                         )}
                     </div>
                 </div>
+
+                {/* Co-Assignees, Dependencies, Subtasks, Attachments & Time Tracking */}
+                <TaskAssigneesDepsPanel task={task} project={project} />
+                <SubtasksPanel taskId={task.id} />
+                <AttachmentsPanel taskId={task.id} />
+                <TimeTrackingPanel taskId={task.id} />
 
                 {/* Project Info */}
                 {delayRisk && (

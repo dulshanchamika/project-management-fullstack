@@ -18,6 +18,10 @@ function MyTasksSidebar() {
         switch (status) {
             case 'DONE':
                 return 'bg-green-500';
+            case 'TESTING':
+                return 'bg-purple-500';
+            case 'IN_REVIEW':
+                return 'bg-blue-500';
             case 'IN_PROGRESS':
                 return 'bg-yellow-500';
             case 'TODO':

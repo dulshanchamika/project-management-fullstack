@@ -14,6 +14,11 @@ import {
   getAuthorizedWorkspace,
 } from '../services/aiFeatureBuilder.js';
 import { generateGroundedResponse, isGeminiConfigured } from '../services/geminiService.js';
+import {
+  predictTaskDurations,
+  recommendAssignees,
+  recommendPriorities,
+} from '../services/aiRecommendations.js';
 
 const sendError = (res, error) => {
   const status = error.status || 500;
@@ -278,6 +283,54 @@ export const askProjectAssistant = async (req, res) => {
       generatedAt: new Date().toISOString(),
       ...response,
     });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// POST /api/ai/project/:projectId/recommend-assignees
+export const getAssigneeRecommendations = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { projectId } = req.params;
+    const { taskType = 'TASK', taskPriority = 'MEDIUM' } = req.body || {};
+
+    const project = await getAuthorizedProject(projectId, userId);
+    const workspace = await getAuthorizedWorkspace(project.workspaceId, userId);
+
+    const result = recommendAssignees({ project, workspace, taskType, taskPriority });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// POST /api/ai/workspace/:workspaceId/duration-predictions
+export const getDurationPredictions = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { workspaceId } = req.params;
+    const { projectId } = req.body || {};
+
+    const workspace = await getAuthorizedWorkspace(workspaceId, userId);
+    const result = predictTaskDurations(workspace.projects, {
+      filterProjectId: projectId || null,
+    });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// GET /api/ai/workspace/:workspaceId/priority-recommendations
+export const getPriorityRecommendations = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { workspaceId } = req.params;
+
+    const workspace = await getAuthorizedWorkspace(workspaceId, userId);
+    const result = recommendPriorities(workspace.projects);
+    res.json(result);
   } catch (error) {
     sendError(res, error);
   }

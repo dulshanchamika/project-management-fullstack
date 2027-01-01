@@ -22,6 +22,7 @@ const AddProjectMember = ({ isDialogOpen, setIsDialogOpen }) => {
     const projectMembersEmails = project?.members.map((member) => member.user.email);
 
     const [email, setEmail] = useState('');
+    const [role, setRole] = useState('DEVELOPER');
     const [isAdding, setIsAdding] = useState(false);
 
     const handleSubmit = async (e) => {
@@ -30,11 +31,12 @@ const AddProjectMember = ({ isDialogOpen, setIsDialogOpen }) => {
         try {
             await api.post(
                 `/api/projects/${project.id}/addMember`,
-                { email },
+                { email, role },
                 { headers: { Authorization: `Bearer ${await getToken()}` } }
             );
             toast.success("Added to project successfully");
             setEmail('');
+            setRole('DEVELOPER');
             setIsDialogOpen(false);
             dispatch(fetchWorkspaces({ getToken }));
         } catch (error) {
@@ -80,6 +82,25 @@ const AddProjectMember = ({ isDialogOpen, setIsDialogOpen }) => {
                                     ))}
                             </select>
                         </div>
+                    </div>
+
+                    {/* Project Role */}
+                    <div className="space-y-2">
+                        <label htmlFor="project-role" className="text-sm font-medium text-zinc-900 dark:text-zinc-200">
+                            Project Role
+                        </label>
+                        <select
+                            id="project-role"
+                            value={role}
+                            onChange={(e) => setRole(e.target.value)}
+                            className="mt-1 w-full rounded border border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-200 text-sm py-2 px-3 focus:outline-none focus:border-blue-500"
+                        >
+                            <option value="MANAGER">Manager</option>
+                            <option value="DEVELOPER">Developer</option>
+                            <option value="TESTER">Tester (QA)</option>
+                            <option value="DESIGNER">Designer (UI/UX)</option>
+                            <option value="MEMBER">Member</option>
+                        </select>
                     </div>
 
                     {/* Footer */}

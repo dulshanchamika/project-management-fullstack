@@ -19,6 +19,9 @@ export async function getAuthorizedWorkspace(workspaceId, userId) {
           tasks: {
             include: {
               assignee: true,
+              subtasks: true,
+              assignees: true,
+              dependencies: true,
             },
           },
         },
@@ -32,11 +35,21 @@ export async function getAuthorizedWorkspace(workspaceId, userId) {
     throw err;
   }
 
-  const isMember = workspace.members.some((m) => m.userId === userId);
-  if (!isMember) {
+  const membership = workspace.members.find((m) => m.userId === userId);
+  if (!membership) {
     const err = new Error('You do not have access to this workspace');
     err.status = 403;
     throw err;
+  }
+
+  const isPrivileged = membership.role === 'ADMIN' || membership.role === 'MANAGER';
+  if (!isPrivileged) {
+    return {
+      ...workspace,
+      projects: workspace.projects.filter(
+        (p) => p.team_lead === userId || p.members.some((pm) => pm.userId === userId)
+      ),
+    };
   }
 
   return workspace;
@@ -61,6 +74,9 @@ export async function getAuthorizedProject(projectId, userId) {
       tasks: {
         include: {
           assignee: true,
+          subtasks: true,
+          assignees: true,
+          dependencies: true,
         },
       },
     },
@@ -72,8 +88,16 @@ export async function getAuthorizedProject(projectId, userId) {
     throw err;
   }
 
-  const isMember = project.workspace.members.some((m) => m.userId === userId);
-  if (!isMember) {
+  const membership = project.workspace.members.find((m) => m.userId === userId);
+  if (!membership) {
+    const err = new Error('You do not have access to this project');
+    err.status = 403;
+    throw err;
+  }
+
+  const isPrivileged = membership.role === 'ADMIN' || membership.role === 'MANAGER';
+  const isProjectMember = project.team_lead === userId || project.members.some((pm) => pm.userId === userId);
+  if (!isPrivileged && !isProjectMember) {
     const err = new Error('You do not have access to this project');
     err.status = 403;
     throw err;

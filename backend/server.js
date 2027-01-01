@@ -1,9 +1,12 @@
 import express from 'express';
+import http from 'node:http';
 import 'dotenv/config';
 import cors from 'cors';
 import { clerkMiddleware } from '@clerk/express';
 import { serve } from 'inngest/express';
 import { inngest, functions } from './inngest/index.js';
+import { initSocket } from './configs/socket.js';
+import { UPLOADS_DIR } from './middlewares/uploadMiddleware.js';
 import workspaceRouter from './routes/workspaceRoutes.js';
 import projectRouter from './routes/projectRoutes.js';
 import taskRouter from './routes/taskRoutes.js';
@@ -13,10 +16,13 @@ import notificationRouter from './routes/notificationRoutes.js';
 import { protect } from './middlewares/authMiddleware.js';
 
 const app = express();
+const server = http.createServer(app);
+initSocket(server);
 
 app.use(express.json());
 app.use(cors());
 app.use(clerkMiddleware());
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 app.get('/', (req, res) => res.send('Server is live!'));
 app.get('/health', (req, res) => {
@@ -40,4 +46,4 @@ app.use('/api/notifications', protect, notificationRouter);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`Server running on port ${PORT}`));

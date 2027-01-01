@@ -23,6 +23,7 @@ const CreateProjectDialog = ({ isDialogOpen, setIsDialogOpen }) => {
         team_members: [],
         team_lead: "",
         progress: 0,
+        budget: "",
     });
 
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -126,6 +127,12 @@ const CreateProjectDialog = ({ isDialogOpen, setIsDialogOpen }) => {
                             <label className="block text-sm mb-1">End Date</label>
                             <input type="date" value={formData.end_date} onChange={(e) => setFormData({ ...formData, end_date: e.target.value })} min={formData.start_date && new Date(formData.start_date).toISOString().split('T')[0]} className="w-full px-3 py-2 rounded dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 mt-1 text-zinc-900 dark:text-zinc-200 text-sm" />
                         </div>
+                    </div>
+
+                    {/* Budget (Optional) */}
+                    <div>
+                        <label className="block text-sm mb-1">Budget (optional)</label>
+                        <input type="number" min="0" step="0.01" value={formData.budget} onChange={(e) => setFormData({ ...formData, budget: e.target.value })} placeholder="e.g. 25000" className="w-full px-3 py-2 rounded dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 mt-1 text-zinc-900 dark:text-zinc-200 text-sm" />
                     </div>
 
                     {/* Lead */}

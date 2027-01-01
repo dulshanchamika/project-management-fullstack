@@ -145,6 +145,8 @@ const ProjectTasks = ({ tasks }) => {
                             { label: "All Statuses", value: "" },
                             { label: "To Do", value: "TODO" },
                             { label: "In Progress", value: "IN_PROGRESS" },
+                            { label: "In Review", value: "IN_REVIEW" },
+                            { label: "Testing", value: "TESTING" },
                             { label: "Done", value: "DONE" },
                         ],
                         type: [
@@ -248,6 +250,8 @@ const ProjectTasks = ({ tasks }) => {
                                                     <select name="status" onChange={(e) => handleStatusChange(task.id, e.target.value)} value={task.status} className="dark:bg-zinc-900 group-hover:ring ring-zinc-100 outline-none px-2 pr-4 py-1 rounded text-sm text-zinc-900 dark:text-zinc-200 cursor-pointer" >
                                                         <option value="TODO">To Do</option>
                                                         <option value="IN_PROGRESS">In Progress</option>
+                                                        <option value="IN_REVIEW">In Review</option>
+                                                        <option value="TESTING">Testing</option>
                                                         <option value="DONE">Done</option>
                                                     </select>
                                                 </td>
@@ -307,6 +311,8 @@ const ProjectTasks = ({ tasks }) => {
                                             <select name="status" onChange={(e) => handleStatusChange(task.id, e.target.value)} value={task.status} className="w-full mt-1 bg-zinc-100 dark:bg-zinc-800 ring-1 ring-zinc-300 dark:ring-zinc-700 outline-none px-2 py-1 rounded text-sm text-zinc-900 dark:text-zinc-200" >
                                                 <option value="TODO">To Do</option>
                                                 <option value="IN_PROGRESS">In Progress</option>
+                                                <option value="IN_REVIEW">In Review</option>
+                                                <option value="TESTING">Testing</option>
                                                 <option value="DONE">Done</option>
                                             </select>
                                         </div>

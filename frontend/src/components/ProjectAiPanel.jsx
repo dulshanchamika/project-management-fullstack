@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import api from "../configs/api";
 import AiRiskBadge from "./AiRiskBadge";
+import AiRecommendationsCard from "./AiRecommendationsCard";
 import MarkdownText from "./MarkdownText";
 
 const healthColors = {
@@ -87,6 +88,9 @@ const ProjectAiPanel = ({ project }) => {
 
     return (
         <div className="space-y-6">
+            {/* Smart Assignment, Duration Estimates & Priority Alerts */}
+            <AiRecommendationsCard project={project} />
+
             {/* Forecast Section */}
             <div className="p-5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
