@@ -79,7 +79,7 @@ jobs:
 
       - name: Deploy via SSH
         if: steps.check.outputs.configured == 'true'
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           GHCR_OWNER: ${{ github.repository_owner }}
           GHCR_USER: ${{ secrets.GHCR_USERNAME || github.actor }}
