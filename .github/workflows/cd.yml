@@ -23,7 +23,7 @@ jobs:
       matrix:
         service: [backend, ai-service]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Lowercase repository owner
         id: owner
