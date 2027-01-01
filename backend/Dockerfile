@@ -4,13 +4,13 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
-# Install dependencies first for Docker layer caching
+# Install dependencies first for Docker layer caching (skip postinstall until prisma schema is copied)
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --ignore-scripts
 
-# Copy Prisma schema and generate client
+# Copy Prisma schema, generate client using locked prisma CLI, then drop devDependencies
 COPY prisma ./prisma
-RUN npx prisma generate
+RUN npx prisma generate && npm prune --omit=dev
 
 # Copy application source
 COPY . .
