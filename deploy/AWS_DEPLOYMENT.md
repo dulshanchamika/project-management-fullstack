@@ -102,6 +102,7 @@ AI_SERVICE_URL=http://ai-service:8000
 AI_SERVICE_API_KEY=<same-key-as-ai-service>
 GEMINI_API_KEY=<your-gemini-api-key>
 GEMINI_MODEL=gemini-2.5-flash
+FRONTEND_URL=https://your-frontend-domain.com
 ```
 
 Generate a random shared secret if needed:
@@ -185,6 +186,8 @@ Import `frontend/` in Vercel, set `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_BASEURL
 ## Step 7: Post-Deploy Checklist
 
 - Add your frontend production domain to **Clerk → Domains / Allowed Origins**.
+- Ensure `FRONTEND_URL` in `backend/.env` matches your deployed frontend URL (for Socket.IO CORS).
+- Push any Prisma schema updates to Neon (`cd backend && npx prisma db push`) when deploying schema changes.
 - Sync `https://api.yourdomain.com/api/inngest` in the **Inngest** dashboard.
 - To deploy future updates on EC2:
   ```bash
