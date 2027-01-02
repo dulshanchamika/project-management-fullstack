@@ -1,0 +1,10 @@
+{
+  "dataset_name": "jira_tasks_v1",
+  "source": "huggingface:ma-pmo/jira-issue-duration",
+  "is_synthetic": false,
+  "generated_at": "2027-01-02T13:25:19.384881+00:00",
+  "total_raw_rows": 578245,
+  "n_samples": 50000,
+  "positive_rate": 0.294,
+  "seed": 42
+}

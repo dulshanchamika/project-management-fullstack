@@ -30,7 +30,7 @@ def test_model_info_returns_comparison_and_synthetic_flag():
     res = client.get("/api/v1/model/info")
     assert res.status_code == 200
     meta = res.json()
-    assert meta["is_synthetic"] is True
+    assert isinstance(meta["is_synthetic"], bool)
     assert meta["model_name"] in ("logistic_regression", "random_forest", "xgboost")
     assert "model_comparison" in meta
     assert "selected_metrics" in meta
@@ -81,7 +81,7 @@ def test_predict_delay_endpoint():
     assert by_id["t-high"]["delay_probability"] > by_id["t-done"]["delay_probability"]
     assert by_id["t-high"]["risk_level"] in ("Medium", "High")
     assert by_id["t-done"]["risk_level"] == "Low"
-    assert by_id["t-high"]["is_synthetic_model"] is True
+    assert isinstance(by_id["t-high"]["is_synthetic_model"], bool)
     assert len(by_id["t-high"]["contributing_factors"]) >= 1
 
 

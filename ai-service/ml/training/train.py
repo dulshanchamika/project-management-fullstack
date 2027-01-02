@@ -101,7 +101,7 @@ def extract_base_feature_importances(pipeline: Pipeline) -> Dict[str, float]:
     return dict(sorted(normalized.items(), key=lambda item: item[1], reverse=True))
 
 
-def build_candidates(random_state: int = 42) -> Dict[str, Any]:
+def build_candidates(random_state: int = 42, scale_pos_weight: float = 1.0) -> Dict[str, Any]:
     candidates: Dict[str, Any] = {
         "logistic_regression": LogisticRegression(
             max_iter=1000,
@@ -125,6 +125,7 @@ def build_candidates(random_state: int = 42) -> Dict[str, Any]:
             learning_rate=0.06,
             subsample=0.85,
             colsample_bytree=0.85,
+            scale_pos_weight=scale_pos_weight,
             eval_metric="logloss",
             random_state=random_state,
             n_jobs=-1,
@@ -152,7 +153,10 @@ def train_and_select(
     )
 
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=random_state)
-    candidates = build_candidates(random_state=random_state)
+    pos_count = int((y_train == 1).sum())
+    neg_count = int((y_train == 0).sum())
+    scale_pos_weight = round(neg_count / max(1, pos_count), 3)
+    candidates = build_candidates(random_state=random_state, scale_pos_weight=scale_pos_weight)
 
     comparison: Dict[str, Any] = {}
     fitted_pipelines: Dict[str, Pipeline] = {}
