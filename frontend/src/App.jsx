@@ -11,6 +11,7 @@ const ProjectDetails = lazy(() => import("./pages/ProjectDetails"));
 const TaskDetails = lazy(() => import("./pages/TaskDetails"));
 const AiInsights = lazy(() => import("./pages/AiInsights"));
 const AuditLogs = lazy(() => import("./pages/AuditLogs"));
+const TeamChat = lazy(() => import("./pages/TeamChat"));
 
 const PageLoader = () => (
     <div className="flex items-center justify-center py-20 text-gray-500 dark:text-zinc-400">
@@ -77,6 +78,14 @@ const App = () => {
                         element={
                             <Suspense fallback={<PageLoader />}>
                                 <AuditLogs />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="chat"
+                        element={
+                            <Suspense fallback={<PageLoader />}>
+                                <TeamChat />
                             </Suspense>
                         }
                     />

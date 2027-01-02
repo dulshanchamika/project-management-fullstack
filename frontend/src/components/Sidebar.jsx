@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom'
 import MyTasksSidebar from './MyTasksSidebar'
 import ProjectSidebar from './ProjectsSidebar'
 import WorkspaceDropdown from './WorkspaceDropdown'
-import { FolderOpenIcon, HistoryIcon, LayoutDashboardIcon, SettingsIcon, SparklesIcon, UsersIcon } from 'lucide-react'
+import { FolderOpenIcon, HistoryIcon, LayoutDashboardIcon, MessageSquareIcon, SettingsIcon, SparklesIcon, UsersIcon } from 'lucide-react'
 import { useClerk } from '@clerk/clerk-react'
 import BrandLogo from './BrandLogo'
 
@@ -15,6 +15,7 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
         { name: 'Dashboard', href: '/', icon: LayoutDashboardIcon },
         { name: 'Projects', href: '/projects', icon: FolderOpenIcon },
         { name: 'Team', href: '/team', icon: UsersIcon },
+        { name: 'Team Chat', href: '/chat', icon: MessageSquareIcon },
         { name: 'AI Insights', href: '/ai-insights', icon: SparklesIcon },
         { name: 'Audit Logs', href: '/audit-logs', icon: HistoryIcon },
     ]

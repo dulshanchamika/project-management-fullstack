@@ -245,3 +245,38 @@ export const updateMemberRole = async (req, res) => {
     res.status(500).json({ message: error.code || error.message });
   }
 };
+
+// Delete workspace (ADMIN or owner only; also deletes Clerk organization)
+export const deleteWorkspace = async (req, res) => {
+  try {
+    const { userId } = await req.auth();
+    const { workspaceId } = req.params;
+
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      include: { members: true },
+    });
+
+    if (!workspace) {
+      return res.status(404).json({ message: 'Workspace not found' });
+    }
+
+    const isAdmin = workspace.members.some((m) => m.userId === userId && m.role === 'ADMIN');
+    if (!isAdmin && workspace.ownerId !== userId) {
+      return res.status(403).json({ message: 'Only workspace admins can delete a workspace' });
+    }
+
+    try {
+      await clerkClient.organizations.deleteOrganization(workspaceId);
+    } catch (clerkError) {
+      console.warn('Clerk org delete warning:', clerkError.message);
+    }
+
+    await prisma.workspace.delete({ where: { id: workspaceId } });
+
+    res.json({ message: 'Workspace deleted successfully', id: workspaceId });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: error.code || error.message });
+  }
+};

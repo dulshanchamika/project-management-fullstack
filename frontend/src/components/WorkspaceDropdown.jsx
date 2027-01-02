@@ -1,18 +1,22 @@
 import { useState, useRef, useEffect } from "react";
-import { ChevronDown, Check, Plus } from "lucide-react";
+import { ChevronDown, Check, Plus, Trash2 } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
-import { setCurrentWorkspace } from "../features/workspaceSlice";
+import { deleteWorkspace, setCurrentWorkspace } from "../features/workspaceSlice";
 import { useNavigate } from "react-router-dom";
-import { useClerk, useOrganizationList } from "@clerk/clerk-react";
+import { useAuth, useClerk, useOrganizationList } from "@clerk/clerk-react";
+import toast from "react-hot-toast";
+import api from "../configs/api";
 
 function WorkspaceDropdown() {
 
     const { setActive, userMemberships, isLoaded } = useOrganizationList({ userMemberships: true });
     const { openCreateOrganization } = useClerk();
+    const { getToken } = useAuth();
 
     const { workspaces } = useSelector((state) => state.workspace);
     const currentWorkspace = useSelector((state) => state.workspace?.currentWorkspace || null);
     const [isOpen, setIsOpen] = useState(false);
+    const [deletingId, setDeletingId] = useState(null);
     const dropdownRef = useRef(null);
 
     const dispatch = useDispatch();
@@ -23,6 +27,34 @@ function WorkspaceDropdown() {
         dispatch(setCurrentWorkspace(organizationId));
         setIsOpen(false);
         navigate('/');
+    };
+
+    const handleDeleteWorkspace = async (e, organization) => {
+        e.stopPropagation();
+        if (deletingId) return;
+        const confirmed = window.confirm(
+            `Delete workspace "${organization.name}"? This permanently removes all projects, tasks, and chat history.`
+        );
+        if (!confirmed) return;
+
+        setDeletingId(organization.id);
+        try {
+            const token = await getToken();
+            await api.delete(`/api/workspaces/${organization.id}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            dispatch(deleteWorkspace(organization.id));
+            if (typeof userMemberships?.revalidate === "function") {
+                await userMemberships.revalidate();
+            }
+            toast.success(`Deleted "${organization.name}"`);
+            setIsOpen(false);
+            navigate("/");
+        } catch (error) {
+            toast.error(error?.response?.data?.message || error.message);
+        } finally {
+            setDeletingId(null);
+        }
     };
 
     // Close dropdown on outside click
@@ -65,8 +97,8 @@ function WorkspaceDropdown() {
                         <p className="text-xs text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2 px-2">
                             Workspaces
                         </p>
-                        {userMemberships?.data?.map(({ organization }) => (
-                            <div key={organization.id} onClick={() => onSelectWorkspace(organization.id)} className="flex items-center gap-3 p-2 cursor-pointer rounded hover:bg-gray-100 dark:hover:bg-zinc-800" >
+                        {userMemberships?.data?.map(({ organization, role }) => (
+                            <div key={organization.id} onClick={() => onSelectWorkspace(organization.id)} className="flex items-center gap-2.5 p-2 cursor-pointer rounded hover:bg-gray-100 dark:hover:bg-zinc-800 group" >
                                 <img src={organization.imageUrl} alt={organization.name} className="w-6 h-6 rounded" />
                                 <div className="flex-1 min-w-0">
                                     <p className="text-sm font-medium text-gray-800 dark:text-white truncate">
@@ -78,6 +110,17 @@ function WorkspaceDropdown() {
                                 </div>
                                 {currentWorkspace?.id === organization.id && (
                                     <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                                )}
+                                {String(role || "").toLowerCase().includes("admin") && (
+                                    <button
+                                        type="button"
+                                        disabled={deletingId === organization.id}
+                                        onClick={(e) => handleDeleteWorkspace(e, organization)}
+                                        className="opacity-0 group-hover:opacity-100 p-1 rounded text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition"
+                                        title="Delete workspace"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
                                 )}
                             </div>
                         ))}

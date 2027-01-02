@@ -50,6 +50,15 @@ const workspaceSlice = createSlice({
         },
         deleteWorkspace: (state, action) => {
             state.workspaces = state.workspaces.filter((w) => w.id !== action.payload);
+            if (state.currentWorkspace?.id === action.payload) {
+                const next = state.workspaces[0] || null;
+                state.currentWorkspace = next;
+                if (next) {
+                    localStorage.setItem("currentWorkspaceId", next.id);
+                } else {
+                    localStorage.removeItem("currentWorkspaceId");
+                }
+            }
         },
         addProject: (state, action) => {
             if (!state.currentWorkspace) return;
